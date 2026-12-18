@@ -14,7 +14,7 @@ public partial class UiDriver {
             try {
                 if (!completed && s.commandErrors == previousErrors) {
                     try { UiDriver.CommandError(s, "command threw"); }
-                    catch (Exception diagnosticError) { }
+                    catch (Exception diagnosticError) { /* best-effort: ignore non-fatal fallback/cleanup failure */ }
                 }
             } finally { s.commandLine = previousLine; }
         }
