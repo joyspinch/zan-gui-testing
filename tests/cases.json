@@ -1,0 +1,51 @@
+{
+  "child_window_callback_lifecycle": {
+    "arc": true,
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--strict-runtime",
+      "--check-leaks",
+      "--arc-guard"
+    ],
+    "out": "tests/conformance/child_window_callback_lifecycle.out",
+    "src": "tests/conformance/child_window_callback_lifecycle.zan"
+  },
+  "conformance_gui_uidriver_client_dev": {
+    "out": "tests/conformance/gui_uidriver_client_dev.out",
+    "platforms": [
+      "WIN32"
+    ],
+    "src": "tests/gui/uidriver_client_dev_test.zan"
+  },
+  "conformance_gui_uidriver_command_errors": {
+    "out": "tests/conformance/gui_uidriver_command_errors.out",
+    "platforms": [
+      "WIN32"
+    ],
+    "src": "tests/gui/uidriver_command_errors_test.zan"
+  },
+  "conformance_gui_uidriver_label_click": {
+    "env": {
+      "ZAN_RT_HARD": "1"
+    },
+    "flags": [
+      "--subsystem",
+      "console",
+      "-g",
+      "--check-leaks",
+      "--arc-guard",
+      "--strict-runtime"
+    ],
+    "out": "tests/conformance/gui_uidriver_label_click.out",
+    "src": "tests/gui/uidriver_label_click_test.zan"
+  },
+  "conformance_gui_uitest_login": {
+    "out": "tests/conformance/gui_uitest_login.out",
+    "src": "tests/gui/uitest_login_test.zan"
+  }
+}
