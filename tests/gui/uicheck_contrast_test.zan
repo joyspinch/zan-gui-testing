@@ -1,0 +1,27 @@
+// S22（docs/ZAN_STANDARD.md §5.2）：UiCheck WCAG 2.1 AA 颜色对比度检查契约。
+using System;
+using System.Collections.Generic;
+using Zan.Gui;
+using Zan.Gui.Testing;
+using Zan.Gui.Markup;
+using Zan.Gui.Markup.Forms;
+
+[HtmlView("uitest/ContrastForm.html")]
+partial class ContrastForm : Form { }
+
+public class Program {
+    public static void Main() {
+        ContrastForm form = new ContrastForm();
+        List<UiIssue> issues = UiCheck.Run(form, 100, false);
+        int lowCount = 0;
+        for (int i = 0; i < issues.Count; i = i + 1) {
+            UiIssue x = issues[i];
+            if (x.kind == "low_contrast") {
+                lowCount = lowCount + 1;
+                Console.WriteLine("LOW:" + x.control + "|" + x.detail);
+            }
+        }
+        Console.WriteLine("LOW_COUNT=" + Convert.ToString(lowCount));
+        Console.WriteLine("UICHECK_CONTRAST_OK");
+    }
+}

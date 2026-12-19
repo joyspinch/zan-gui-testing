@@ -1,0 +1,3 @@
+LOW:BadText|contrast 1.92:1 is below 4.50:1 (fg #BBBBBB on bg #FFFFFF)
+LOW_COUNT=1
+UICHECK_CONTRAST_OK

@@ -24,7 +24,13 @@ public class UiCheck {
         Control top = form;
         List<Control> targets = new List<Control>();
         UiCheck.CollectTargets(top, targets);
-        UiCheck.Walk(top, top, false, scale, pseudo, issues, targets);
+        int baseBg = (app != null && app.theme != null && app.theme.bgPrimary != 0)
+            ? ColorMath.WithAlpha(app.theme.bgPrimary, 255)
+            : unchecked((int)0xFFF1F2F4);
+        int defaultFg = (app != null && app.theme != null && app.theme.textPrimary != 0)
+            ? app.theme.textPrimary
+            : unchecked((int)0xFF20232B);
+        UiCheck.Walk(top, top, app, false, baseBg, defaultFg, 1000, scale, pseudo, issues, targets);
         for (int i = 0; i < targets.Count; i = i + 1) {
             for (int j = i + 1; j < targets.Count; j = j + 1) {
                 Control a = targets[i];
@@ -44,6 +50,38 @@ public class UiCheck {
 
     static int Min(int a, int b) { return a < b ? a : b; }
     static int Max(int a, int b) { return a > b ? a : b; }
+
+    static int CompositeOver(int fg, int bg) {
+        int a = (fg >> 24) & 255;
+        if (a <= 0) { return bg; }
+        if (a >= 255) { return ColorMath.WithAlpha(fg, 255); }
+        int inv = 255 - a;
+        int r = (((fg >> 16) & 255) * a + ((bg >> 16) & 255) * inv + 127) / 255;
+        int g = (((fg >> 8) & 255) * a + ((bg >> 8) & 255) * inv + 127) / 255;
+        int b = ((fg & 255) * a + (bg & 255) * inv + 127) / 255;
+        return unchecked((int)((255u << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b));
+    }
+
+    static string HexByte(int v) {
+        string digits = "0123456789ABCDEF";
+        int hi = (v >> 4) & 15;
+        int lo = v & 15;
+        return digits.Substring(hi, 1) + digits.Substring(lo, 1);
+    }
+
+    static string HexRgb(int color) {
+        return "#" + UiCheck.HexByte((color >> 16) & 255)
+            + UiCheck.HexByte((color >> 8) & 255)
+            + UiCheck.HexByte(color & 255);
+    }
+
+    static string FormatRatio(double r) {
+        int scaled = (int)(r * 100.0 + 0.5);
+        int whole = scaled / 100;
+        int frac = scaled % 100;
+        string f = frac < 10 ? ("0" + Convert.ToString(frac)) : Convert.ToString(frac);
+        return Convert.ToString(whole) + "." + f;
+    }
 
     static string NameOf(Control c) {
         return c.name != null && c.name != "" ? c.name : c.Kind();
@@ -115,10 +153,21 @@ public class UiCheck {
         return true;
     }
 
-    static void Walk(Control c, Control top, bool inScroll, int scale, bool pseudo,
+    static void Walk(Control c, Control top, App app, bool inScroll, int inheritedBg,
+                     int defaultFg, int inheritedOpacity, int scale, bool pseudo,
                      List<UiIssue> issues, List<Control> targets) {
         if (!UiCheck.Shown(c)) { return; }
         bool exempt = UiCheck.OverlapExempt(c);
+        StyleBox box = app != null ? c.Box(app) : c.Box();
+        int curOpacity = inheritedOpacity;
+        if (box != null && box.opacity < 1000) {
+            curOpacity = box.opacity <= 0 ? 0 : (curOpacity * box.opacity / 1000);
+        }
+        int curBg = inheritedBg;
+        if (box != null && box.bg != 0 && curOpacity > 0) {
+            int layerBg = curOpacity < 1000 ? ColorMath.ScaleAlpha(box.bg, curOpacity) : box.bg;
+            curBg = UiCheck.CompositeOver(layerBg, inheritedBg);
+        }
         if (c != top && !inScroll && !exempt && !(c.bw == 0 && c.bh == 0 && !UiCheck.Interactive(c))) {
             bool startOut = c.bx >= top.bx + top.bw || c.by >= top.by + top.bh
                 || c.bx < top.bx || c.by < top.by;
@@ -132,11 +181,32 @@ public class UiCheck {
             }
         }
         int tol = 2 * scale / 100;
-        if (!exempt && c.ChildCount() == 0 && c.GetProp("text") != "" && c.bw > 0
-            && (c.prefW > c.bw + tol || c.prefH > c.bh + tol)) {
+        bool hasTextLeaf = c.ChildCount() == 0 && c.GetProp("text") != "" && c.bw > 0 && c.bh > 0;
+        if (!exempt && hasTextLeaf && (c.prefW > c.bw + tol || c.prefH > c.bh + tol)) {
             UiCheck.Add(issues, "truncated", c, "needs " + Convert.ToString(c.prefW) + "x"
                 + Convert.ToString(c.prefH) + "px, has " + Convert.ToString(c.bw) + "x"
                 + Convert.ToString(c.bh), scale, pseudo);
+        }
+        if (!exempt && hasTextLeaf && !UiCheck.Disabled(c) && curOpacity > 0) {
+            int rawFg = (box != null && box.fg != 0) ? box.fg : defaultFg;
+            if (curOpacity < 1000) {
+                rawFg = ColorMath.ScaleAlpha(rawFg, curOpacity);
+            }
+            int effFg = UiCheck.CompositeOver(rawFg, curBg);
+            int fontPx = (box != null && box.fontPx > 0)
+                ? box.fontPx
+                : (app != null && app.theme != null && app.theme.fontSizeMedium > 0
+                    ? app.theme.fontSizeMedium : 14);
+            int logicalPx = scale > 100 ? (fontPx * 100 / scale) : fontPx;
+            bool isBold = box != null && box.fontWeight >= 700;
+            double minRatio = (logicalPx >= 24 || (isBold && logicalPx >= 19)) ? 3.0 : 4.5;
+            double ratio = ColorMath.ContrastRatio(effFg, curBg);
+            if (ratio < minRatio) {
+                UiCheck.Add(issues, "low_contrast", c, "contrast " + UiCheck.FormatRatio(ratio)
+                    + ":1 is below " + UiCheck.FormatRatio(minRatio) + ":1 (fg "
+                    + UiCheck.HexRgb(effFg) + " on bg " + UiCheck.HexRgb(curBg) + ")",
+                    scale, pseudo);
+            }
         }
         if (UiCheck.Interactive(c) && (c.bw == 0 || c.bh == 0)) {
             UiCheck.Add(issues, "collapsed", c, "laid out at " + Convert.ToString(c.bw) + "x"
@@ -152,7 +222,8 @@ public class UiCheck {
         }
         bool scroll = inScroll || c.IsScrollContainer();
         for (int i = 0; i < c.ChildCount(); i = i + 1) {
-            UiCheck.Walk(c.ChildAt(i), top, scroll, scale, pseudo, issues, targets);
+            UiCheck.Walk(c.ChildAt(i), top, app, scroll, curBg, defaultFg, curOpacity,
+                scale, pseudo, issues, targets);
         }
     }
 

@@ -47,5 +47,9 @@
   "conformance_gui_uitest_login": {
     "out": "tests/conformance/gui_uitest_login.out",
     "src": "tests/gui/uitest_login_test.zan"
+  },
+  "conformance_gui_uicheck_contrast": {
+    "out": "tests/conformance/gui_uicheck_contrast.out",
+    "src": "tests/gui/uicheck_contrast_test.zan"
   }
 }

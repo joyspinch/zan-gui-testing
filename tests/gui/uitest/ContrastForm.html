@@ -1,0 +1,18 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Contrast</title>
+<style>
+  .card { background: #FFFFFF; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+  #GoodText { color: #111111; font-size: 14px; }
+  #BadText { color: #BBBBBB; font-size: 14px; }
+  #LargeOk { color: #888888; font-size: 26px; }
+  #DisabledLow { color: #CCCCCC; font-size: 14px; }
+</style>
+</head>
+<body data-zan-design id="ContrastForm" data-win-title="Contrast" data-win-w="360" data-win-h="240">
+  <div class="card">
+    <label id="GoodText">High contrast</label>
+    <label id="BadText">Low contrast</label>
+    <label id="LargeOk">Large text passes</label>
+    <label id="DisabledLow" disabled="true">Disabled exempt</label>
+  </div>
+</body></html>
