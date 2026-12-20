@@ -9,6 +9,7 @@ using Zan.Gui.Markup.Forms;
 namespace Zan.Gui.Testing;
 
 public class UiTest {
+    private const long MaxSnapshotBytes = 16777216L;
     object vm;
     Control root;
     ModelBinder binder;
@@ -215,7 +216,19 @@ public class UiTest {
             File.WriteAllText(path, actual);
             return this;
         }
-        string expected = File.ReadAllText(path).Replace("\r", "").Trim();
+        string rawExpected = "";
+        try {
+            long sz = File.GetSize64(path);
+            if (sz < 0L || sz > MaxSnapshotBytes) {
+                throw new UiTestException("UiTest: snapshot too large or unreadable: " + path);
+            }
+            rawExpected = File.ReadAllText(path);
+        } catch (UiTestException) {
+            throw;
+        } catch (Exception) {
+            throw new UiTestException("UiTest: failed to read snapshot: " + path);
+        }
+        string expected = rawExpected.Replace("\r", "").Trim();
         if (expected != actual.Trim()) {
             File.WriteAllText(path + ".actual", actual);
             throw new UiTestException("UiTest: snapshot differs from " + path

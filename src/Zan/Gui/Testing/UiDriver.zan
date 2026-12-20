@@ -44,6 +44,7 @@ public partial class UiDriver {
         UiDriverSession s = a != null ? a.AutomationSession() as UiDriverSession : UiDriver.CurrentSession();
         if (s != null) { UiDriver.StartSession(s, a); }
     }
+    private const long MaxScriptBytes = 4194304L;
     internal static void StartSession(UiDriverSession s, App a) {
         if (s == null || s.active) { return; }
         string path = UiDriver.Env("ZAN_UI_SCRIPT");
@@ -51,7 +52,17 @@ public partial class UiDriver {
         // 的一次性会话——AI 读文本即可理解界面，不必写脚本或截图。
         string dumpPath = UiDriver.Env("ZAN_UI_DUMP");
         if (path == "" && dumpPath == "") { return; }
-        if (path != "" && !File.Exists(path)) { return; }
+        string body = "redraw full\ndump tree " + dumpPath + "\nquit\n";
+        if (path != "") {
+            try {
+                if (!File.Exists(path)) { return; }
+                long sz = File.GetSize64(path);
+                if (sz < 0L || sz > MaxScriptBytes) { return; }
+                body = File.ReadAllText(path);
+            } catch (Exception) {
+                return;
+            }
+        }
         GuiHostState.SetAutomationSession(s);
         s.app = a;
         s.outDir = UiDriver.Env("ZAN_UI_OUT");
@@ -59,8 +70,6 @@ public partial class UiDriver {
         Directory.CreateDirectoryRecursive(s.outDir);
         s.resultsPath = s.outDir + "/results.log";
         s.cmds = new List<string>();
-        string body = path != "" ? File.ReadAllText(path)
-            : "redraw full\ndump tree " + dumpPath + "\nquit\n";
         if (path == "") { path = "ZAN_UI_DUMP"; }
         List<string> raw = body.Replace("\r", "").Split("\n");
         for (int i = 0; i < raw.Count; i = i + 1) { s.cmds.Add(raw[i]); }
