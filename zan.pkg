@@ -3,7 +3,7 @@ namespace_root = "Zan.Gui.Testing"
 version = "1.0.0"
 description = "Headless UI testing, assertion, and UiDriver automation harness for Zan.Gui"
 author = "Zan Team"
-license = "MIT"
+license = "LicenseRef-Zan-MIT-Custom"
 capabilities = ["Clipboard", "File", "Native", "Process"]
 
 [dependencies]
