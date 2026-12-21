@@ -64,9 +64,10 @@ public class UiCheck {
 
     static string HexByte(int v) {
         string digits = "0123456789ABCDEF";
-        int hi = (v >> 4) & 15;
-        int lo = v & 15;
-        return digits.Substring(hi, 1) + digits.Substring(lo, 1);
+        StringBuilder sb = new StringBuilder(2);
+        sb.Append(digits, (v >> 4) & 15, 1);
+        sb.Append(digits, v & 15, 1);
+        return sb.ToString();
     }
 
     static string HexRgb(int color) {

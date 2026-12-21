@@ -105,12 +105,14 @@ public class UiTest {
         for (int i = 1; i <= n; i = i + 1) {
             cur[0] = i;
             for (int j = 1; j <= m; j = j + 1) {
-                int cost = a.Substring(i - 1, 1) == b.Substring(j - 1, 1) ? 0 : 1;
+                int ai = a[i - 1] & 255;
+                int bj = b[j - 1] & 255;
+                int cost = ai == bj ? 0 : 1;
                 int v = prev[j] + 1;
                 if (cur[j - 1] + 1 < v) { v = cur[j - 1] + 1; }
                 if (prev[j - 1] + cost < v) { v = prev[j - 1] + cost; }
-                if (i > 1 && j > 1 && a.Substring(i - 1, 1) == b.Substring(j - 2, 1)
-                    && a.Substring(i - 2, 1) == b.Substring(j - 1, 1) && prev2[j - 2] + 1 < v) {
+                if (i > 1 && j > 1 && ai == (b[j - 2] & 255)
+                    && (a[i - 2] & 255) == bj && prev2[j - 2] + 1 < v) {
                     v = prev2[j - 2] + 1;
                 }
                 cur[j] = v;
