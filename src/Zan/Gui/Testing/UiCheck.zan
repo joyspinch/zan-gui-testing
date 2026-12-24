@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using Zan.Gui;
 using Zan.Gui.Markup.Forms;
 namespace Zan.Gui.Testing;
@@ -257,14 +258,18 @@ public class UiCheck {
 
     // {"form":…,"issues":[{kind,control,detail,scale,pseudo}]}
     public static string Json(string formName, List<UiIssue> issues) {
-        string s = "{\"form\":\"" + UiCheck.Esc(formName) + "\",\"issues\":[";
+        StringBuilder sb = new StringBuilder();
+        sb.Append("{\"form\":\"").Append(UiCheck.Esc(formName)).Append("\",\"issues\":[");
         for (int i = 0; i < issues.Count; i = i + 1) {
             UiIssue x = issues[i];
-            if (i > 0) { s = s + ","; }
-            s = s + "{\"kind\":\"" + x.kind + "\",\"control\":\"" + UiCheck.Esc(x.control)
-                + "\",\"detail\":\"" + UiCheck.Esc(x.detail) + "\",\"scale\":"
-                + Convert.ToString(x.scale) + ",\"pseudo\":" + (x.pseudo ? "true" : "false") + "}";
+            if (i > 0) { sb.Append(","); }
+            sb.Append("{\"kind\":\"").Append(x.kind)
+                .Append("\",\"control\":\"").Append(UiCheck.Esc(x.control))
+                .Append("\",\"detail\":\"").Append(UiCheck.Esc(x.detail))
+                .Append("\",\"scale\":").Append(Convert.ToString(x.scale))
+                .Append(",\"pseudo\":").Append(x.pseudo ? "true" : "false").Append("}");
         }
-        return s + "]}";
+        sb.Append("]}");
+        return sb.ToString();
     }
 }
