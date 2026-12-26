@@ -6,11 +6,11 @@ using Zan.Gui.Diagnostics;
 namespace Zan.Gui.Testing;
 public partial class UiDriver {
     internal static UiDriverSession CurrentSession() {
-        object slot = GuiHostState.AutomationSession();
+        object? slot = GuiHostState.AutomationSession();
         if (slot is UiDriverSession s) { return s; }
-        App frame = Zan.Gui.App.FrameApp();
+        App? frame = Zan.Gui.App.FrameApp();
         if (frame != null) {
-            object frameSlot = frame.AutomationSession();
+            object? frameSlot = frame.AutomationSession();
             if (frameSlot is UiDriverSession fs) {
                 GuiHostState.SetAutomationSession(fs);
                 return fs;
@@ -572,7 +572,8 @@ public partial class UiDriver {
             window = candidate;
         }
         if (window == null) { UiDriver.CommandError(s, "dump child: no open child"); return; }
-        App child = window.host;
+        App? child = window.host;
+        if (child == null) { UiDriver.CommandError(s, "dump child: no open child"); return; }
         int width = child.canvas.Width();
         int height = child.canvas.Height();
         string path = UiDriver.OutPath(s, file);
@@ -638,12 +639,14 @@ public partial class UiDriver {
         return Json.Serialize<HitRegionsDoc>(o);
     }
     static string TreeJson(UiDriverSession s) { return Json.Serialize<ControlTreeDoc>(UiDriver.TreeSnapshot(s)); }
-    static Control? PointerEndpoint(App host, Control hit, Control inputRoot) {
+    static Control? PointerEndpoint(App host, Control? hit, Control inputRoot) {
         if (hit == null || !hit.InputFocusEligible(host, inputRoot)) { return null; }
-        Control node = hit;
-        while (node != null && inputRoot.ContainsInputControl(node)) {
-            if ((node.InputFocusCapabilities() & 1) != 0 || node.HasInputClick()) { return node; }
-            node = node.parent;
+        Control? node = hit;
+        while (node != null) {
+            Control cur = node;
+            if (!inputRoot.ContainsInputControl(cur)) { break; }
+            if ((cur.InputFocusCapabilities() & 1) != 0 || cur.HasInputClick()) { return cur; }
+            node = cur.parent;
         }
         return null;
     }
@@ -657,8 +660,8 @@ public partial class UiDriver {
         if (currentRoot != null) { o.root = UiDriver.NodeOf(currentRoot); }
         o.inputTargets = new List<ControlNode>();
         if (host == null) { return o; }
-        Control popup = host.overlayHost != null ? host.overlayHost.ActiveRoot() : null;
-        Control feedback = host.overlayHost != null ? host.overlayHost.FeedbackRoot() : null;
+        Control? popup = host.overlayHost != null ? host.overlayHost.ActiveRoot() : null;
+        Control? feedback = host.overlayHost != null ? host.overlayHost.FeedbackRoot() : null;
         Control inputRoot = popup != null && popup != feedback ? popup : host.rootControl;
         UiDriver.AppendInputTargets(host, inputRoot, feedback, o);
         if (feedback != null) { UiDriver.AppendInputTargets(host, feedback, null, o); }
@@ -666,7 +669,7 @@ public partial class UiDriver {
     }
     static void AppendInputTargets(App host, Control inputRoot, Control? cover, ControlTreeDoc o) {
         if (inputRoot == null) { return; }
-        Control capture = host.GetCapturedPointer();
+        Control? capture = host.GetCapturedPointer();
         List<Control> focusEndpoints = new List<Control>();
         inputRoot.CollectInputFocus(host, focusEndpoints);
         List<Control> endpoints = new List<Control>();
@@ -680,7 +683,7 @@ public partial class UiDriver {
             ControlNode node = UiDriver.NodeOf(endpoint);
             node.id = endpoint.WidgetId();
             node.focused = host.focus.focusedControl == endpoint ? 1 : 0;
-            Control hit = inputRoot.HitTest(endpoint.bx + endpoint.bw / 2,
+            Control? hit = inputRoot.HitTest(endpoint.bx + endpoint.bw / 2,
             endpoint.by + endpoint.bh / 2, 0);
             node.pointerHit = endpoint.bw > 0 && endpoint.bh > 0
             && endpoint.InputFocusEligible(host, inputRoot) && UiDriver.PointerEndpoint(host, hit, inputRoot) == endpoint
@@ -708,11 +711,14 @@ public partial class UiDriver {
         n.value = c.GetProp("value");
         n.isChecked = c.GetProp("checked");
         n.enabled = 1;
-        for (Control a = c; a != null; a = a.parent) {
-            if (a.GetProp("disabled") == "1" || a.GetProp("disabled") == "true") {
+        Control? a = c;
+        while (a != null) {
+            Control cur = a;
+            if (cur.GetProp("disabled") == "1" || cur.GetProp("disabled") == "true") {
                 n.enabled = 0;
                 break;
             }
+            a = cur.parent;
         }
         n.kids = new List<ControlNode>();
         for (int i = 0; i < c.ChildCount(); i = i + 1) {
