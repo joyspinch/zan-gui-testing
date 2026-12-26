@@ -24,9 +24,9 @@ namespace Zan.Gui.Testing;
 //   List<UiIssue> issues = UiCheck.Run(new LoginForm(), 150, true);
 //   string json = UiCheck.Json("LoginForm", issues);
 public class UiIssue {
-    public string kind;
-    public string control;   // 控件名（无名时为种类）
-    public string detail;
+    public string kind = "";
+    public string control = "";   // 控件名（无名时为种类）
+    public string detail = "";
     public int scale;
     public bool pseudo;
 }

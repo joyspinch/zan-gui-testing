@@ -5,8 +5,8 @@ namespace Zan.Gui.Testing;
 internal class UiDriverSession : AppAutomationSession {
     internal bool active;
     internal bool finished;
-    internal weak App app;
-    internal List<string> cmds;
+    internal weak App? app = null;
+    internal List<string> cmds = new List<string>();
     internal int pc;
     internal int waitUntilUs;  // 绝对微秒；仅在 waitArmed 时有效
     internal bool waitArmed;  // 是否有挂起等待（时钟会回绕，不能用 0 判断）
@@ -17,11 +17,11 @@ internal class UiDriverSession : AppAutomationSession {
     internal int traceEnterMask;
     internal int traceLeaveMask;
     internal bool tracePreparationReason;
-    internal string outDir;
-    internal string resultsPath;
+    internal string outDir = "";
+    internal string resultsPath = "";
     internal int passCount;
     internal int failCount;
-    internal List<UiProbe> probes;
+    internal List<UiProbe> probes = new List<UiProbe>();
     internal int commandErrors;
     internal int commandLine;
 

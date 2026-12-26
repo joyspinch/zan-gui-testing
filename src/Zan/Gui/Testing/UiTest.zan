@@ -47,7 +47,7 @@ public class UiTest {
 
     public static UiTest OpenMarkup(object vm, string html, Action<ModelBinder> register) {
         Html.Install();
-        HtmlDoc doc = Html.Parse(html, "", null);
+        HtmlDoc doc = Html.Parse(html, "", new HtmlHandlers());
         Control tree = doc.root;
         ModelBinder b = new ModelBinder();
         if (register != null) { register(b); }

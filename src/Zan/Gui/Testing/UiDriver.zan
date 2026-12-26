@@ -24,7 +24,7 @@ public partial class UiDriver {
     static void SetActive(bool value) { UiDriver.CurrentSession().active = value; }
     static bool Finished() { return UiDriver.CurrentSession().finished; }
     static bool WaitFullPresent() { return UiDriver.CurrentSession().waitFullPresent; }
-    static App App() { return UiDriver.CurrentSession().app; }
+    static App? App() { return UiDriver.CurrentSession().app; }
     static void SetApp(App a) { UiDriver.CurrentSession().app = a; }
     static string ResultsPath() { return UiDriver.CurrentSession().resultsPath; }
     static void SetResultsPath(string path) { UiDriver.CurrentSession().resultsPath = path; }
@@ -94,7 +94,8 @@ public partial class UiDriver {
         "# UiDriver session: " + path + " (" + Convert.ToString(s.cmds.Count)
         + " lines)\n");
         UiDriver.ApplyStartupClient(s);
-        s.app.RequestRedraw();
+        App? startApp = s.app;
+        if (startApp != null) { startApp.RequestRedraw(); }
     }
     static void ApplyStartupClient(UiDriverSession s) {
         int first = -1;
@@ -118,24 +119,26 @@ public partial class UiDriver {
         if (w <= 0 || h <= 0 || w > 16384 || h > 16384) {
             throw new InvalidOperationException("client-dev requires positive device dimensions <=16384");
         }
-        int framesBefore = s.app.frameCount;
+        App? app = s.app;
+        if (app == null) { return; }
+        int framesBefore = app.frameCount;
         if (framesBefore != 0) {
             throw new InvalidOperationException("client-dev requires an unpainted app");
         }
-        s.app.SetClientSizeDev(w, h);
-        s.app.SyncSurface();
-        if (s.app.window.GetHandle() == 0 || s.app.window.ClientWidth() != w || s.app.window.ClientHeight() != h
-        || s.app.canvas.Width() != w || s.app.canvas.Height() != h
-        || s.app.frameCount != framesBefore) {
+        app.SetClientSizeDev(w, h);
+        app.SyncSurface();
+        if (app.window.GetHandle() == 0 || app.window.ClientWidth() != w || app.window.ClientHeight() != h
+        || app.canvas.Width() != w || app.canvas.Height() != h
+        || app.frameCount != framesBefore) {
             throw new InvalidOperationException("client-dev actual native canvas or prepaint counters mismatch: client="
-            + Convert.ToString(s.app.window.ClientWidth()) + "x" + Convert.ToString(s.app.window.ClientHeight())
-            + " canvas=" + Convert.ToString(s.app.canvas.Width()) + "x" + Convert.ToString(s.app.canvas.Height())
-            + " frames=" + Convert.ToString(s.app.frameCount));
+            + Convert.ToString(app.window.ClientWidth()) + "x" + Convert.ToString(app.window.ClientHeight())
+            + " canvas=" + Convert.ToString(app.canvas.Width()) + "x" + Convert.ToString(app.canvas.Height())
+            + " frames=" + Convert.ToString(app.frameCount));
         }
         s.pc = client + 1;
         UiDriver.Note(s, "client-dev " + Convert.ToString(w) + " " + Convert.ToString(h)
         + " frame_before=" + Convert.ToString(framesBefore)
-        + " frame_after=" + Convert.ToString(s.app.frameCount));
+        + " frame_after=" + Convert.ToString(app.frameCount));
     }
     internal static void NotifyPresented(UiDriverSession s, App owner) {
         if (s != null && s.app == owner && s.waitFullPresent) {
@@ -211,7 +214,8 @@ public partial class UiDriver {
     private static bool ResizeLogical(UiDriverSession s, List<string> args) {
         int w = args.Count == 3 ? UiDriver.ParseProbeId(args[1]) : 0;
         int h = args.Count == 3 ? UiDriver.ParseProbeId(args[2]) : 0;
-        App app = s.app;
+        App? app = s.app;
+        if (app == null) { return false; }
         if (w <= 0 || h <= 0 || w > 16384 || h > 16384 || app.Scale(w) > 16384 || app.Scale(h) > 16384) {
             UiDriver.CommandError(s, "resize: expected positive logical W H within 16384 device pixels");
             return false;
@@ -234,12 +238,14 @@ public partial class UiDriver {
     static void Tick() { UiDriver.TickSession(UiDriver.CurrentSession()); }
     internal static void TickSession(UiDriverSession s) {
         if (s == null || !s.active || s.finished) { return; }
+        App? app = s.app;
+        if (app == null) { return; }
         if (s.waitFullPresent) {
-            UiDriver.TraceFullPresent(s, s.app, 1, true);
-            s.app.pollPending = true;
+            UiDriver.TraceFullPresent(s, app, 1, true);
+            app.pollPending = true;
             return;
         }
-        s.app.pollPending = true;
+        app.pollPending = true;
         if (BackendWindow.InjectPending() > 0) { return; }
         int nowUs = BackendWindow.GetTickUs();
         if (s.waitArmed) {
@@ -278,14 +284,15 @@ public partial class UiDriver {
                 UiDriver.CommandError(s, "redraw: expected full");
                 return false;
             }
-            s.app.RequestRedraw();
+            App? rApp = s.app;
+            if (rApp != null) { rApp.RequestRedraw(); }
             s.waitFullPresent = true;
             s.traceRequest = s.traceRequest + 1;
             s.traceEnterMask = 0;
             s.traceLeaveMask = 0;
             s.tracePreparationReason = false;
             UiDriver.Note(s, "redraw full");
-            UiDriver.TraceFullPresent(s, s.app, 0, true);
+            if (rApp != null) { UiDriver.TraceFullPresent(s, rApp, 0, true); }
             return true;
         }
         if (cmd == "freeze") {
@@ -295,7 +302,8 @@ public partial class UiDriver {
             }
             int fixedMs = 600000;
             if (t.Count == 3) { fixedMs = UiDriver.ArgI(t, 2, fixedMs); }
-            s.app.FreezeAnimClock(fixedMs);
+            App? fApp = s.app;
+            if (fApp != null) { fApp.FreezeAnimClock(fixedMs); }
             UiDriver.Note(s, "freeze clock " + Convert.ToString(fixedMs));
             return false;
         }
@@ -304,7 +312,8 @@ public partial class UiDriver {
                 UiDriver.CommandError(s, "unfreeze: expected clock");
                 return false;
             }
-            s.app.UnfreezeAnimClock();
+            App? uApp = s.app;
+            if (uApp != null) { uApp.UnfreezeAnimClock(); }
             UiDriver.Note(s, "unfreeze clock");
             return false;
         }
@@ -335,7 +344,7 @@ public partial class UiDriver {
                 target = "@" + target;
             }
             int id = -1;
-            ControlNode retained = UiDriver.FindInputTarget(s, target);
+            ControlNode? retained = UiDriver.FindInputTarget(s, target);
             if (retained != null) {
                 if (retained.pointerHit == 0) {
                     UiDriver.CommandError(s, "clickid " + target + " -> retained target is not reachable");
@@ -347,7 +356,7 @@ public partial class UiDriver {
             }
             if (TextUtil.StartsWithOr(target, "@", false)) {
                 string nm = TextUtil.TrimOrEmpty(target.Substring(1));
-                HitRegion lr = UiDriver.FindRegionByLabel(s, nm);
+                HitRegion? lr = UiDriver.FindRegionByLabel(s, nm);
                 if (lr != null) {
                     id = lr.id;
                     UiDriver.Note(s, "clickid " + target + " -> id "
@@ -363,7 +372,7 @@ public partial class UiDriver {
             } else {
                 id = UiDriver.ArgI(t, 1, -1);
             }
-            HitRegion r = UiDriver.FindRegion(s, id);
+            HitRegion? r = UiDriver.FindRegion(s, id);
             if (r != null) {
                 int cx = r.x + r.width / 2;
                 int cy = r.y + r.height / 2;
@@ -428,8 +437,8 @@ public partial class UiDriver {
         if (cmd == "quit") {
             UiDriver.Note(s, "quit");
             UiDriver.Finish(s);
-            s.app.window.Close();
-            s.app.isRunning = false;
+            App? qApp = s.app;
+            if (qApp != null) { qApp.window.Close(); qApp.isRunning = false; }
             return true;
         }
         UiDriver.CommandError(s, "UNKNOWN COMMAND: " + trimmed);
@@ -441,12 +450,13 @@ public partial class UiDriver {
         UiDriver.Inject(s, 3, x, y, button, 0, 0);  // 释放
     }
     static void Inject(UiDriverSession s, int kind, int x, int y, int button, int code, int mods) {
-        s.app.window.InjectEvent(kind, x, y, button, code, mods);
+        App? iApp = s.app;
+        if (iApp != null) { iApp.window.InjectEvent(kind, x, y, button, code, mods); }
     }
-    static ControlNode FindInputTarget(string target) {
+    static ControlNode? FindInputTarget(string target) {
         return UiDriver.FindInputTarget(UiDriver.CurrentSession(), target);
     }
-    static ControlNode FindInputTarget(UiDriverSession s, string target) {
+    static ControlNode? FindInputTarget(UiDriverSession s, string target) {
         bool named = TextUtil.StartsWithOr(target, "@", false);
         string name = named ? TextUtil.TrimOrEmpty(target.Substring(1)) : "";
         int id = named ? -1 : UiDriver.ParseProbeId(target);
@@ -457,19 +467,23 @@ public partial class UiDriver {
         }
         return null;
     }
-    static HitRegion FindRegion(UiDriverSession s, int id) {
-        int i = s.app.hitTester.RegionCount() - 1;
+    static HitRegion? FindRegion(UiDriverSession s, int id) {
+        App? app = s.app;
+        if (app == null) { return null; }
+        int i = app.hitTester.RegionCount() - 1;
         while (i >= 0) {
-            HitRegion r = s.app.hitTester.RegionAt(i);
+            HitRegion r = app.hitTester.RegionAt(i);
             if (r.id == id) { return r; }
             i = i - 1;
         }
         return null;
     }
-    static HitRegion FindRegionByLabel(UiDriverSession s, string name) {
-        int i = s.app.hitTester.RegionCount() - 1;
+    static HitRegion? FindRegionByLabel(UiDriverSession s, string name) {
+        App? app = s.app;
+        if (app == null) { return null; }
+        int i = app.hitTester.RegionCount() - 1;
         while (i >= 0) {
-            HitRegion r = s.app.hitTester.RegionAt(i);
+            HitRegion r = app.hitTester.RegionAt(i);
             if (r.label == name || r.label.EndsWith(":" + name)) { return r; }
             i = i - 1;
         }
@@ -481,8 +495,10 @@ public partial class UiDriver {
         if (what == "hitregions") {
             string file = t[2];
             File.WriteAllText(UiDriver.OutPath(s, file), UiDriver.HitRegionsJson(s));
+            App? hrApp = s.app;
+            int hrCnt = hrApp != null ? hrApp.hitTester.RegionCount() : 0;
             UiDriver.Note(s, "dump hitregions -> " + file + " ("
-            + Convert.ToString(s.app.hitTester.RegionCount()) + " regions)");
+            + Convert.ToString(hrCnt) + " regions)");
             return;
         }
         if (what == "tree") {
@@ -504,10 +520,12 @@ public partial class UiDriver {
         if (what == "pixels") {
             string file = t[2];
             string path = UiDriver.OutPath(s, file);
+            App? pxApp = s.app;
+            if (pxApp == null) { return; }
             int x = 0;
-            int y = s.app.titlebarH;
-            int w = s.app.canvas.Width();
-            int h = s.app.canvas.Height() - y;
+            int y = pxApp.titlebarH;
+            int w = pxApp.canvas.Width();
+            int h = pxApp.canvas.Height() - y;
             if (t.Count == 7) {
                 x = UiDriver.ArgI(t, 3, 0);
                 y = UiDriver.ArgI(t, 4, 0);
@@ -517,7 +535,7 @@ public partial class UiDriver {
                 UiDriver.CommandError(s, "dump pixels: expected file or file x y w h");
                 return;
             }
-            int bytes = s.app.canvas.WritePixels(path, x, y, w, h);
+            int bytes = pxApp.canvas.WritePixels(path, x, y, w, h);
             int expected = 24 + w * h * 4;
             if (bytes < 0 || bytes != expected) {
                 UiDriver.CommandError(s, "dump pixels FAILED -> " + file
@@ -545,7 +563,7 @@ public partial class UiDriver {
     }
     // The only open child of the script owner has its own canvas and input root.
     static void DumpChild(UiDriverSession s, string file) {
-        ChildWindowBase window = null;
+        ChildWindowBase? window = null;
         List<ChildWindowBase> windows = ChildWindows.All();
         for (int i = 0; i < windows.Count; i = i + 1) {
             ChildWindowBase candidate = windows[i];
@@ -598,12 +616,14 @@ public partial class UiDriver {
         + " command_errors=" + Convert.ToString(s.commandErrors));
     }
     static string HitRegionsJson(UiDriverSession s) {
-        int n = s.app.hitTester.RegionCount();
+        App? app = s.app;
+        int n = app != null ? app.hitTester.RegionCount() : 0;
         HitRegionsDoc o = new HitRegionsDoc();
         o.count = n;
         o.regions = new List<HitRegionDoc>();
         for (int i = 0; i < n; i = i + 1) {
-            HitRegion r = s.app.hitTester.RegionAt(i);
+            if (app == null) { break; }
+            HitRegion r = app.hitTester.RegionAt(i);
             HitRegionDoc doc = new HitRegionDoc();
             doc.z = i;
             doc.id = r.id;
@@ -618,7 +638,7 @@ public partial class UiDriver {
         return Json.Serialize<HitRegionsDoc>(o);
     }
     static string TreeJson(UiDriverSession s) { return Json.Serialize<ControlTreeDoc>(UiDriver.TreeSnapshot(s)); }
-    static Control PointerEndpoint(App host, Control hit, Control inputRoot) {
+    static Control? PointerEndpoint(App host, Control hit, Control inputRoot) {
         if (hit == null || !hit.InputFocusEligible(host, inputRoot)) { return null; }
         Control node = hit;
         while (node != null && inputRoot.ContainsInputControl(node)) {
@@ -629,9 +649,10 @@ public partial class UiDriver {
     }
     static ControlTreeDoc TreeSnapshot() { return UiDriver.TreeSnapshot(UiDriver.CurrentSession()); }
     static ControlTreeDoc TreeSnapshot(UiDriverSession s) {
-        return UiDriver.TreeSnapshotFor(s.app, s.app != null ? s.app.AutomationRoot() : null);
+        App? app = s.app;
+        return UiDriver.TreeSnapshotFor(app, app != null ? app.AutomationRoot() : null);
     }
-    static ControlTreeDoc TreeSnapshotFor(App host, Control currentRoot) {
+    static ControlTreeDoc TreeSnapshotFor(App? host, Control? currentRoot) {
         ControlTreeDoc o = new ControlTreeDoc();
         if (currentRoot != null) { o.root = UiDriver.NodeOf(currentRoot); }
         o.inputTargets = new List<ControlNode>();
@@ -643,7 +664,7 @@ public partial class UiDriver {
         if (feedback != null) { UiDriver.AppendInputTargets(host, feedback, null, o); }
         return o;
     }
-    static void AppendInputTargets(App host, Control inputRoot, Control cover, ControlTreeDoc o) {
+    static void AppendInputTargets(App host, Control inputRoot, Control? cover, ControlTreeDoc o) {
         if (inputRoot == null) { return; }
         Control capture = host.GetCapturedPointer();
         List<Control> focusEndpoints = new List<Control>();
@@ -700,9 +721,11 @@ public partial class UiDriver {
         return n;
     }
     static string ThemeJson(UiDriverSession s) {
-        Theme t = s.app.theme;
+        App? app = s.app;
+        if (app == null) { return "{}"; }
+        Theme t = app.theme;
         ThemeDoc o = new ThemeDoc();
-        o.scale = s.app.Scale(1000);
+        o.scale = app.Scale(1000);
         o.textPrimary = t.textPrimary;
         o.textSecondary = t.textSecondary;
         o.textTertiary = t.textTertiary;
@@ -814,10 +837,10 @@ public partial class UiDriver {
         if (s == null) { return ""; }
         int len = s.Length;
         int last = 0;
-        StringBuilder sb = null;
+        StringBuilder? sb = null;
         for (int i = 0; i < len; i = i + 1) {
             int b = s[i] & 255;
-            string esc = null;
+            string? esc = null;
             if (b == 34) { esc = "\\\""; }
             else if (b == 92) { esc = "\\\\"; }
             else if (b == 10) { esc = "\\n"; }
