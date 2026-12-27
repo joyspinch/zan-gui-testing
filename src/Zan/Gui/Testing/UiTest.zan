@@ -45,7 +45,7 @@ public class UiTest {
         return UiTest.OpenMarkup(vm, html, null);
     }
 
-    public static UiTest OpenMarkup(object vm, string html, Action<ModelBinder> register) {
+    public static UiTest OpenMarkup(object vm, string html, Action<ModelBinder>? register) {
         Html.Install();
         HtmlDoc doc = Html.Parse(html, "", new HtmlHandlers());
         Control tree = doc.root;
@@ -64,7 +64,7 @@ public class UiTest {
     // ---- 查找：名字写错立刻失败，并建议最接近的名字 ----
 
     public Control Get(string name) {
-        Control c = this.root.Find(name);
+        Control? c = this.root.Find(name);
         if (c != null) { return c; }
         List<string> names = new List<string>();
         UiTest.CollectNames(this.root, names);
@@ -164,7 +164,7 @@ public class UiTest {
     public UiTest Raise(string name, string evt) {
         Control c = this.Get(name);
         UiTest.RequireEnabled(c, name, evt == "Click" ? "click" : "raise " + evt + " on");
-        UiEvent e = c.EventOf(evt, false);
+        UiEvent? e = c.EventOf(evt, false);
         if (e == null) {
             throw new UiTestException("UiTest: '" + name + "' (" + c.Kind() + ") has no "
                 + evt + " handler bound");
@@ -174,9 +174,12 @@ public class UiTest {
     }
 
     static bool EnabledOf(Control c) {
-        for (Control a = c; a != null; a = a.parent) {
-            string d = a.GetProp("disabled");
+        Control? a = c;
+        while (a != null) {
+            Control cur = a;
+            string d = cur.GetProp("disabled");
             if (d == "1" || d == "true") { return false; }
+            a = cur.parent;
         }
         return true;
     }
@@ -193,9 +196,12 @@ public class UiTest {
     public string Value(string name) { return this.Get(name).GetProp("value"); }
 
     public bool Visible(string name) {
-        for (Control a = this.Get(name); a != null; a = a.parent) {
-            string v = a.GetProp("visible");
+        Control? a = this.Get(name);
+        while (a != null) {
+            Control cur = a;
+            string v = cur.GetProp("visible");
             if (v == "0" || v == "false") { return false; }
+            a = cur.parent;
         }
         return true;
     }

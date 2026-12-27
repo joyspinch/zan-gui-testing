@@ -102,7 +102,12 @@ public class UiCheck {
     }
 
     static bool IsAncestor(Control a, Control b) {
-        for (Control p = b.parent; p != null; p = p.parent) { if (p == a) { return true; } }
+        Control? p = b.parent;
+        while (p != null) {
+            Control cur = p;
+            if (cur == a) { return true; }
+            p = cur.parent;
+        }
         return false;
     }
 
@@ -125,8 +130,11 @@ public class UiCheck {
     // 刻意叠放（牌堆、角标）：控件或其祖先挂了免检牌——FreeLayout() / NoOverlapCheck()，
     // 标记里写 free-layout 属性。与 LayoutLint 同口径：脱流（absolute）本身不豁免。
     static bool OverlapExempt(Control c) {
-        for (Control a = c; a != null; a = a.parent) {
-            if (a.overlapExempt) { return true; }
+        Control? a = c;
+        while (a != null) {
+            Control cur = a;
+            if (cur.overlapExempt) { return true; }
+            a = cur.parent;
         }
         return false;
     }
