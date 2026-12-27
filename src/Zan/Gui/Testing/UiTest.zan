@@ -32,7 +32,7 @@ public class UiTest {
             return new UiTest(form, tree, b);
         }
         string name = vm.GetType().Name;
-        string html = HtmlDocs.Find(name);
+        string? html = HtmlDocs.Find(name);
         if (html == null) {
             throw new UiTestException("UiTest.Open: no markup named '" + name
                 + ".html' (use [HtmlView] or embed it with --embed " + name + ".html)");
@@ -48,7 +48,8 @@ public class UiTest {
     public static UiTest OpenMarkup(object vm, string html, Action<ModelBinder>? register) {
         Html.Install();
         HtmlDoc doc = Html.Parse(html, "", new HtmlHandlers());
-        Control tree = doc.root;
+        Control? docRoot = doc.root;
+        Control tree = docRoot != null ? docRoot : new Panel();
         ModelBinder b = new ModelBinder();
         if (register != null) { register(b); }
         DocWire.CheckHandlers(tree, b, vm != null ? vm.GetType().Name : "");

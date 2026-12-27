@@ -12,8 +12,9 @@ public class UiCheck {
     // 装配窗体、按 scale% 排一帧并检查；同一窗体实例只用一次。
     public static List<UiIssue> Run(Form form, int scale, bool pseudo) {
         form.ShowOffscreen();
-        App app = form.GetApp();
-        Control root = form.docRoot != null ? form.docRoot : (Control)form;
+        App? app = form.GetApp();
+        Control? docRoot = form.docRoot;
+        Control root = docRoot != null ? docRoot : (Control)form;
         int w = app != null ? app.designW : 480;
         int h = app != null ? app.designH : 520;
         if (app != null) { app.SetOffscreenViewport(w, h, scale); }
@@ -164,10 +165,10 @@ public class UiCheck {
         return true;
     }
 
-    static void Walk(Control c, Control top, App app, bool inScroll, int inheritedBg,
+    static void Walk(Control? c, Control top, App? app, bool inScroll, int inheritedBg,
                      int defaultFg, int inheritedOpacity, int scale, bool pseudo,
                      List<UiIssue> issues, List<Control> targets) {
-        if (!UiCheck.Shown(c)) { return; }
+        if (c == null || !UiCheck.Shown(c)) { return; }
         bool exempt = UiCheck.OverlapExempt(c);
         StyleBox box = app != null ? c.Box(app) : c.Box();
         int curOpacity = inheritedOpacity;
