@@ -7,7 +7,7 @@ using Zan.Json;
 
 namespace Zan.Gui.Testing;
 
-// Zan.Gui v2 无头脚本自动化驱动器：
+// Zan.Gui 无头脚本自动化驱动器：
 // 支持语义树 JSON 导出、探针断言、离屏排版/帧包验证与脚本命令批处理。
 public partial class UiDriver {
     public static string NodeTreeJson(Node root) {

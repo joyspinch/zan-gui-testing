@@ -7,7 +7,7 @@ using Zan.Json;
 
 namespace Zan.Gui.Testing;
 
-// Zan.Gui v2 无头 UI 测试驾驶舱：
+// Zan.Gui 无头 UI 测试驾驶舱：
 // 支持按注册名 / 文本 / 槽位查找节点（拼写错误自动给出编辑距离建议）、
 // 触发点击/输入/勾选/选择交互、读取状态、离屏帧包渲染与 JSON 语义树快照比对。
 public class UiTest {

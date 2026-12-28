@@ -6,7 +6,7 @@ using Zan.Json;
 
 namespace Zan.Gui.Testing;
 
-// Zan.Gui v2 无头布局不变量审计器：
+// Zan.Gui 无头布局不变量审计器：
 // 在指定逻辑尺寸与 DPI 缩放下执行完整排版，检查 offscreen / collapsed / small_target / overlap，
 // 并支持伪本地化（将文本拉长 40% 检测截断与溢出）。
 public class UiCheck {
