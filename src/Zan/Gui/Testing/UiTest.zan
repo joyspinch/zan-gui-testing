@@ -1,88 +1,85 @@
 using System;
-using System.IO;
-using Zan.Json;
 using System.Collections.Generic;
+using System.IO;
 using Zan.Gui;
-using Zan.Gui.Backend;
-using Zan.Gui.Markup;
-using Zan.Gui.Markup.Forms;
+using Zan.Gui.Core;
+using Zan.Json;
+
 namespace Zan.Gui.Testing;
 
+// Zan.Gui v2 无头 UI 测试驾驶舱：
+// 支持按注册名 / 文本 / 槽位查找节点（拼写错误自动给出编辑距离建议）、
+// 触发点击/输入/勾选/选择交互、读取状态、离屏帧包渲染与 JSON 语义树快照比对。
 public class UiTest {
     private const long MaxSnapshotBytes = 16777216L;
-    object vm;
-    Control root;
-    ModelBinder binder;
+    private Node root;
+    private Dictionary<string, Node> named = new Dictionary<string, Node>();
+    private int width = 960;
+    private int height = 640;
+    private int scale = 100;
 
-    UiTest(object vm, Control root, ModelBinder binder) {
-        this.vm = vm;
+    public UiTest(Node root) {
         this.root = root;
-        this.binder = binder;
     }
 
-    // 按窗体类型名找同名标记（[HtmlView] AOT 优先，否则 --embed <类型名>.html）。
-    public static UiTest Open(object vm) {
-        if (vm == null) { throw new UiTestException("UiTest.Open: view model is null"); }
-        if (vm is Form && ((Form)vm).HasAotView()) {
-            Form form = (Form)vm;
-            Control tree = form.BuildAotTree(null);
-            ModelBinder b = form.AttachAotModelHost(tree);
-            form.RunAotOnLoad();
-            form.SyncAotBindings();
-            return new UiTest(form, tree, b);
+    public static UiTest Open(Node root) {
+        return new UiTest(root);
+    }
+
+    public UiTest Viewport(int w, int h, int scale = 100) {
+        this.width = w > 0 ? w : 960;
+        this.height = h > 0 ? h : 640;
+        this.scale = scale > 0 ? scale : 100;
+        return this;
+    }
+
+    public UiTest Name(string id, Node node) {
+        if (id != "" && node != null) { this.named[id] = node; }
+        return this;
+    }
+
+    public Node Root() { return this.root; }
+
+    public FramePacket Render(Theme? theme = null) {
+        Theme th = theme != null ? theme : new Theme();
+        this.root.Layout(0, 0, this.width, this.height, this.scale);
+        return FramePacket.Build(this.root, this.width, this.height, this.scale, th, -1, 0);
+    }
+
+    private Node? FindNode(Node cur, string target) {
+        if (cur.Text == target || cur.Placeholder == target) { return cur; }
+        for (int i = 0; i < cur.Children.Count; i = i + 1) {
+            Node? hit = this.FindNode(cur.Children[i], target);
+            if (hit != null) { return hit; }
         }
-        string name = vm.GetType().Name;
-        string? html = HtmlDocs.Find(name);
-        if (html == null) {
-            throw new UiTestException("UiTest.Open: no markup named '" + name
-                + ".html' (use [HtmlView] or embed it with --embed " + name + ".html)");
-        }
-        return UiTest.OpenMarkup(vm, html, null);
+        return null;
     }
 
-    // 直接给标记文本（测试内联标记时用，显式传处理器注册回调）。
-    public static UiTest OpenMarkup(object vm, string html) {
-        return UiTest.OpenMarkup(vm, html, null);
+    public bool Has(string name) {
+        if (this.named.ContainsKey(name)) { return true; }
+        return this.FindNode(this.root, name) != null;
     }
 
-    public static UiTest OpenMarkup(object vm, string html, Action<ModelBinder>? register) {
-        Html.Install();
-        HtmlDoc doc = Html.Parse(html, "", new HtmlHandlers());
-        Control? docRoot = doc.root;
-        Control tree = docRoot != null ? docRoot : new Panel();
-        ModelBinder b = new ModelBinder();
-        if (register != null) { register(b); }
-        DocWire.CheckHandlers(tree, b, vm != null ? vm.GetType().Name : "");
-        b.SetRoot(tree, vm);
-        b.Wire();
-        b.SyncFromModel();
-        return new UiTest(vm, tree, b);
-    }
-
-    public Control Root() { return this.root; }
-    public object ViewModel() { return this.vm; }
-
-    // ---- 查找：名字写错立刻失败，并建议最接近的名字 ----
-
-    public Control Get(string name) {
-        Control? c = this.root.Find(name);
-        if (c != null) { return c; }
-        List<string> names = new List<string>();
-        UiTest.CollectNames(this.root, names);
-        string hint = UiTest.Nearest(name, names);
-        throw new UiTestException("UiTest: no control named '" + name + "'"
+    public Node Get(string name) {
+        if (this.named.ContainsKey(name)) { return this.named[name]; }
+        Node? hit = this.FindNode(this.root, name);
+        if (hit != null) { return hit; }
+        List<string> candidates = new List<string>();
+        foreach (string k in this.named.Keys) { candidates.Add(k); }
+        UiTest.CollectTexts(this.root, candidates);
+        string hint = UiTest.Nearest(name, candidates);
+        throw new UiTestException("UiTest: no node named '" + name + "'"
             + (hint != "" ? " -- did you mean '" + hint + "'?" : ""));
     }
 
-    public bool Has(string name) { return this.root.Find(name) != null; }
-
-    static void CollectNames(Control c, List<string> names) {
-        if (c.name != null && c.name != "" && !names.Contains(c.name)) { names.Add(c.name); }
-        for (int i = 0; i < c.ChildCount(); i = i + 1) { UiTest.CollectNames(c.ChildAt(i), names); }
+    private static void CollectTexts(Node n, List<string> names) {
+        if (n.Text != "" && !names.Contains(n.Text)) { names.Add(n.Text); }
+        for (int i = 0; i < n.Children.Count; i = i + 1) {
+            UiTest.CollectTexts(n.Children[i], names);
+        }
     }
 
-    // 编辑距离最近且唯一的名字（相邻换位算一次；≤4 字符最多差 1 处，更长最多 2 处）
-    static string Nearest(string typo, List<string> names) {
+    private static string Nearest(string typo, List<string> names) {
         int cap = typo.Length <= 4 ? 1 : 2;
         string best = "";
         int bestD = cap + 1;
@@ -95,7 +92,7 @@ public class UiTest {
         return (bestD <= cap && !tie) ? best : "";
     }
 
-    static int Distance(string a, string b) {
+    private static int Distance(string a, string b) {
         int n = a.Length;
         int m = b.Length;
         if (n > 64 || m > 64) { return 99; }
@@ -118,126 +115,87 @@ public class UiTest {
                 }
                 cur[j] = v;
             }
-            int[] t = prev2;
-            prev2 = prev;
-            prev = cur;
-            cur = t;
+            int[] t = prev2; prev2 = prev; prev = cur; cur = t;
         }
         return prev[m];
     }
 
-    // ---- 操作：之后做一次完整同步 ----
-
-    // 视图改动写回模型，处理器改的模型再刷回视图（一帧绑定泵做的事）
-    public UiTest Sync() {
-        if (this.vm is Form && ((Form)this.vm).HasAotView()) {
-            Form form = (Form)this.vm;
-            form.SyncAotFromView();
-            if (this.binder != null) { this.binder.SyncChangedValues(); }
-            if (this.binder != null) { this.binder.SyncFromModel(); }
-            form.SyncAotBindings();
-            return this;
-        }
-        this.binder.SyncChangedValues();
-        this.binder.SyncFromModel();
-        return this;
-    }
-
-    public UiTest Type(string name, string text) {
-        Control c = this.Get(name);
-        UiTest.RequireEnabled(c, name, "type into");
-        c.SetProp("value", text);
-        return this.Sync();
-    }
-
-    public UiTest Click(string name) {
-        return this.Raise(name, "Click");
-    }
-
-    public UiTest Check(string name, bool on) {
-        Control c = this.Get(name);
-        UiTest.RequireEnabled(c, name, "check");
-        c.SetProp("checked", on ? "true" : "false");
-        return this.Sync();
-    }
-
-    // 按事件名触发（Click / Change / Submit 等，与标记里 @事件 同名）
-    public UiTest Raise(string name, string evt) {
-        Control c = this.Get(name);
-        UiTest.RequireEnabled(c, name, evt == "Click" ? "click" : "raise " + evt + " on");
-        UiEvent? e = c.EventOf(evt, false);
-        if (e == null) {
-            throw new UiTestException("UiTest: '" + name + "' (" + c.Kind() + ") has no "
-                + evt + " handler bound");
-        }
-        e.Raise(c);
-        return this.Sync();
-    }
-
-    static bool EnabledOf(Control c) {
-        Control? a = c;
-        while (a != null) {
-            Control cur = a;
-            string d = cur.GetProp("disabled");
-            if (d == "1" || d == "true") { return false; }
-            a = cur.parent;
-        }
-        return true;
-    }
-
-    static void RequireEnabled(Control c, string name, string verb) {
-        if (!UiTest.EnabledOf(c)) {
+    private static void RequireEnabled(Node n, string name, string verb) {
+        if (n.Disabled) {
             throw new UiTestException("UiTest: cannot " + verb + " '" + name + "': it is disabled");
         }
     }
 
-    // ---- 读取 ----
-
-    public string Text(string name) { return this.Get(name).GetProp("text"); }
-    public string Value(string name) { return this.Get(name).GetProp("value"); }
-
-    public bool Visible(string name) {
-        Control? a = this.Get(name);
-        while (a != null) {
-            Control cur = a;
-            string v = cur.GetProp("visible");
-            if (v == "0" || v == "false") { return false; }
-            a = cur.parent;
-        }
-        return true;
+    public UiTest Type(string name, string text) {
+        Node n = this.Get(name);
+        UiTest.RequireEnabled(n, name, "type into");
+        n.Text = text;
+        Action<string>? cb = n.OnChange;
+        if (cb != null) { cb(text); }
+        return this;
     }
 
-    public bool Enabled(string name) { return UiTest.EnabledOf(this.Get(name)); }
+    public UiTest Click(string name) {
+        Node n = this.Get(name);
+        UiTest.RequireEnabled(n, name, "click");
+        Action? cb = n.OnClick;
+        if (cb != null) { cb(); return this; }
+        throw new UiTestException("UiTest: '" + name + "' has no OnClick handler bound");
+    }
+
+    public UiTest Check(string name, bool on) {
+        Node n = this.Get(name);
+        UiTest.RequireEnabled(n, name, "check");
+        n.Checked = on;
+        Action<bool>? cb = n.OnToggle;
+        if (cb != null) { cb(on); }
+        return this;
+    }
+
+    public UiTest Select(string name, int index) {
+        Node n = this.Get(name);
+        UiTest.RequireEnabled(n, name, "select");
+        n.SelectedIndex = index;
+        Action<int>? cb = n.OnSelect;
+        if (cb != null) { cb(index); }
+        return this;
+    }
+
+    public UiTest Submit(string name) {
+        Node n = this.Get(name);
+        UiTest.RequireEnabled(n, name, "submit");
+        Action? cb = n.OnSubmit;
+        if (cb != null) { cb(); }
+        return this;
+    }
+
+    public string Text(string name) { return this.Get(name).Text; }
+    public string Value(string name) {
+        Node n = this.Get(name);
+        return n.Text != "" ? n.Text : n.Value.ToString();
+    }
+    public bool Visible(string name) { return this.Get(name).Visible; }
+    public bool Enabled(string name) { return !this.Get(name).Disabled; }
+    public bool IsChecked(string name) { return this.Get(name).Checked; }
 
     public UiExpect Expect(string name) { return new UiExpect(this, name); }
 
-    // ---- 语义树快照（与 S21 的 ZAN_UI_DUMP 同一格式；脱窗时没有布局，区间为 0） ----
-
     public string Snapshot() {
-        return Json.Serialize<ControlNode>(UiDriver.SemanticNode(this.root));
+        this.root.Layout(0, 0, this.width, this.height, this.scale);
+        return UiDriver.NodeTreeJson(this.root);
     }
 
-    // 与快照文件对账：文件不存在时写入并通过（首次录制）；不一致时把实际写到
-    // <路径>.actual 并失败，便于 diff。
     public UiTest MatchSnapshot(string path) {
         string actual = this.Snapshot();
         if (!File.Exists(path)) {
             File.WriteAllText(path, actual);
             return this;
         }
-        string rawExpected = "";
-        try {
-            long sz = File.GetSize64(path);
-            if (sz < 0L || sz > MaxSnapshotBytes) {
-                throw new UiTestException("UiTest: snapshot too large or unreadable: " + path);
-            }
-            rawExpected = File.ReadAllText(path);
-        } catch (UiTestException) {
-            throw;
-        } catch (Exception) {
-            throw new UiTestException("UiTest: failed to read snapshot: " + path);
+        long sz = File.GetSize64(path);
+        if (sz < 0L || sz > MaxSnapshotBytes) {
+            throw new UiTestException("UiTest: snapshot too large or unreadable: " + path);
         }
-        string expected = rawExpected.Replace("\r", "").Trim();
+        string expected = File.ReadAllText(path).Replace("\r", "").Trim();
         if (expected != actual.Trim()) {
             File.WriteAllText(path + ".actual", actual);
             throw new UiTestException("UiTest: snapshot differs from " + path

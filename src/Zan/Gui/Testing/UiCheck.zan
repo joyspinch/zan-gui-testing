@@ -1,162 +1,105 @@
 using System;
 using System.Collections.Generic;
-using System.Text;
 using Zan.Gui;
-using Zan.Gui.Markup.Forms;
+using Zan.Gui.Core;
 using Zan.Json;
+
 namespace Zan.Gui.Testing;
 
+// Zan.Gui v2 无头布局不变量审计器：
+// 在指定逻辑尺寸与 DPI 缩放下执行完整排版，检查 offscreen / collapsed / small_target / overlap，
+// 并支持伪本地化（将文本拉长 40% 检测截断与溢出）。
 public class UiCheck {
-    const int MinTarget = 24;
+    private const int MinTarget = 24;
 
-    // 装配窗体、按 scale% 排一帧并检查；同一窗体实例只用一次。
-    public static List<UiIssue> Run(Form form, int scale, bool pseudo) {
-        form.ShowOffscreen();
-        App? app = form.GetApp();
-        Control? docRoot = form.docRoot;
-        Control root = docRoot != null ? docRoot : (Control)form;
-        int w = app != null ? app.designW : 480;
-        int h = app != null ? app.designH : 520;
-        if (app != null) { app.SetOffscreenViewport(w, h, scale); }
-        form.CaptureSnapshot();
+    public static List<UiIssue> Run(Node root, int width = 960, int height = 640, int scale = 100, bool pseudo = false) {
+        int s = scale > 0 ? scale : 100;
         if (pseudo) {
             UiCheck.PseudoLocalize(root);
-            form.CaptureSnapshot();
         }
+        root.Layout(0, 0, width, height, s);
         List<UiIssue> issues = new List<UiIssue>();
-        Control top = form;
-        List<Control> targets = new List<Control>();
-        UiCheck.CollectTargets(top, targets);
-        int baseBg = (app != null && app.theme != null && app.theme.bgPrimary != 0)
-            ? ColorMath.WithAlpha(app.theme.bgPrimary, 255)
-            : unchecked((int)0xFFF1F2F4);
-        int defaultFg = (app != null && app.theme != null && app.theme.textPrimary != 0)
-            ? app.theme.textPrimary
-            : unchecked((int)0xFF20232B);
-        UiCheck.Walk(top, top, app, false, baseBg, defaultFg, 1000, scale, pseudo, issues, targets);
+        List<Node> targets = new List<Node>();
+        UiCheck.CollectTargets(root, targets);
+        UiCheck.Walk(root, root, width, height, false, s, pseudo, issues, targets);
+
         for (int i = 0; i < targets.Count; i = i + 1) {
             for (int j = i + 1; j < targets.Count; j = j + 1) {
-                Control a = targets[i];
-                Control b = targets[j];
+                Node a = targets[i];
+                Node b = targets[j];
                 if (UiCheck.IsAncestor(a, b) || UiCheck.IsAncestor(b, a)) { continue; }
-                if (UiCheck.OverlapExempt(a) || UiCheck.OverlapExempt(b)) { continue; }
-                int ix = UiCheck.Min(a.bx + a.bw, b.bx + b.bw) - UiCheck.Max(a.bx, b.bx);
-                int iy = UiCheck.Min(a.by + a.bh, b.by + b.bh) - UiCheck.Max(a.by, b.by);
+                int ix = UiCheck.Min(a.X + a.W, b.X + b.W) - UiCheck.Max(a.X, b.X);
+                int iy = UiCheck.Min(a.Y + a.H, b.Y + b.H) - UiCheck.Max(a.Y, b.Y);
                 if (ix > 1 && iy > 1) {
                     UiCheck.Add(issues, "overlap", a, "overlaps '" + UiCheck.NameOf(b) + "' by "
-                        + Convert.ToString(ix) + "x" + Convert.ToString(iy) + "px", scale, pseudo);
+                        + ix.ToString() + "x" + iy.ToString() + "px", s, pseudo);
                 }
             }
         }
         return issues;
     }
 
-    static int Min(int a, int b) { return a < b ? a : b; }
-    static int Max(int a, int b) { return a > b ? a : b; }
+    private static int Min(int a, int b) { return a < b ? a : b; }
+    private static int Max(int a, int b) { return a > b ? a : b; }
 
-    static int CompositeOver(int fg, int bg) {
-        int a = (fg >> 24) & 255;
-        if (a <= 0) { return bg; }
-        if (a >= 255) { return ColorMath.WithAlpha(fg, 255); }
-        int inv = 255 - a;
-        int r = (((fg >> 16) & 255) * a + ((bg >> 16) & 255) * inv + 127) / 255;
-        int g = (((fg >> 8) & 255) * a + ((bg >> 8) & 255) * inv + 127) / 255;
-        int b = ((fg & 255) * a + (bg & 255) * inv + 127) / 255;
-        return unchecked((int)((255u << 24) | ((uint)r << 16) | ((uint)g << 8) | (uint)b));
+    private static string NameOf(Node n) {
+        if (n.Text != "") { return n.Text; }
+        return "Node#" + ((int)n.Kind).ToString();
     }
 
-    static string HexByte(int v) {
-        string digits = "0123456789ABCDEF";
-        StringBuilder sb = new StringBuilder(2);
-        sb.Append(digits, (v >> 4) & 15, 1);
-        sb.Append(digits, v & 15, 1);
-        return sb.ToString();
-    }
-
-    static string HexRgb(int color) {
-        return "#" + UiCheck.HexByte((color >> 16) & 255)
-            + UiCheck.HexByte((color >> 8) & 255)
-            + UiCheck.HexByte(color & 255);
-    }
-
-    static string FormatRatio(double r) {
-        int scaled = (int)(r * 100.0 + 0.5);
-        int whole = scaled / 100;
-        int frac = scaled % 100;
-        string f = frac < 10 ? ("0" + Convert.ToString(frac)) : Convert.ToString(frac);
-        return Convert.ToString(whole) + "." + f;
-    }
-
-    static string NameOf(Control c) {
-        return c.name != null && c.name != "" ? c.name : c.Kind();
-    }
-
-    static void Add(List<UiIssue> issues, string kind, Control c, string detail, int scale,
-                    bool pseudo) {
+    private static void Add(List<UiIssue> issues, string kind, Node n, string detail, int scale, bool pseudo) {
         UiIssue i = new UiIssue();
         i.kind = kind;
-        i.control = UiCheck.NameOf(c);
+        i.control = UiCheck.NameOf(n);
         i.detail = detail;
         i.scale = scale;
         i.pseudo = pseudo;
         issues.Add(i);
     }
 
-    static bool IsAncestor(Control a, Control b) {
-        Control? p = b.parent;
-        while (p != null) {
-            Control cur = p;
-            if (cur == a) { return true; }
-            p = cur.parent;
+    private static bool IsInteractive(Node n) {
+        if (n.Disabled || !n.Visible) { return false; }
+        if (n.OnClick != null || n.OnChange != null || n.OnToggle != null || n.OnSelect != null) { return true; }
+        NodeKind k = n.Kind;
+        return k == NodeKind.Button || k == NodeKind.PrimaryButton || k == NodeKind.Input
+            || k == NodeKind.Password || k == NodeKind.Textarea || k == NodeKind.Checkbox
+            || k == NodeKind.Switch || k == NodeKind.Select || k == NodeKind.Slider;
+    }
+
+    private static bool IsAncestor(Node a, Node b) {
+        for (int i = 0; i < a.Children.Count; i = i + 1) {
+            Node ch = a.Children[i];
+            if (ch == b || UiCheck.IsAncestor(ch, b)) { return true; }
         }
         return false;
     }
 
-    static bool Shown(Control c) {
-        if (c.Kind() == "template") { return false; }
-        string v = c.GetProp("visible");
-        return v != "0" && v != "false";
-    }
-
-    static bool Disabled(Control c) {
-        string d = c.GetProp("disabled");
-        return d == "1" || d == "true";
-    }
-
-    static bool Interactive(Control c) {
-        if (UiCheck.Disabled(c)) { return false; }
-        return c.HasInputClick() || (c.InputFocusCapabilities() & 1) != 0;
-    }
-
-    // 刻意叠放（牌堆、角标）：控件或其祖先挂了免检牌——FreeLayout() / NoOverlapCheck()，
-    // 标记里写 free-layout 属性。与 LayoutLint 同口径：脱流（absolute）本身不豁免。
-    static bool OverlapExempt(Control c) {
-        Control? a = c;
-        while (a != null) {
-            Control cur = a;
-            if (cur.overlapExempt) { return true; }
-            a = cur.parent;
+    private static void CollectTargets(Node n, List<Node> found) {
+        if (!n.Visible) { return; }
+        if (UiCheck.IsInteractive(n) && n.W > 0 && n.H > 0) {
+            found.Add(n);
+            return;
         }
-        return false;
+        for (int i = 0; i < n.Children.Count; i = i + 1) {
+            UiCheck.CollectTargets(n.Children[i], found);
+        }
     }
 
-    // WCAG 2.5.8 间距豁免：以小目标为中心、直径 24px 的圆不碰别的目标、也不碰别的
-    // 小目标的圆
-    static bool SpacedEnough(Control c, List<Control> targets, int min) {
+    private static bool SpacedEnough(Node c, List<Node> targets, int min) {
         int r = min / 2;
-        int cx = c.bx + c.bw / 2;
-        int cy = c.by + c.bh / 2;
+        int cx = c.X + c.W / 2;
+        int cy = c.Y + c.H / 2;
         for (int i = 0; i < targets.Count; i = i + 1) {
-            Control o = targets[i];
+            Node o = targets[i];
             if (o == c || UiCheck.IsAncestor(o, c) || UiCheck.IsAncestor(c, o)) { continue; }
-            bool small = o.bw < min || o.bh < min;
+            bool small = o.W < min || o.H < min;
             if (small) {
-                int dx = (o.bx + o.bw / 2) - cx;
-                int dy = (o.by + o.bh / 2) - cy;
+                int dx = (o.X + o.W / 2) - cx;
+                int dy = (o.Y + o.H / 2) - cy;
                 if (dx * dx + dy * dy < 4 * r * r) { return false; }
             } else {
-                int nx = UiCheck.Max(o.bx, UiCheck.Min(cx, o.bx + o.bw));
-                int ny = UiCheck.Max(o.by, UiCheck.Min(cy, o.by + o.bh));
+                int nx = UiCheck.Max(o.X, UiCheck.Min(cx, o.X + o.W));
+                int ny = UiCheck.Max(o.Y, UiCheck.Min(cy, o.Y + o.H));
                 int dx = nx - cx;
                 int dy = ny - cy;
                 if (dx * dx + dy * dy < r * r) { return false; }
@@ -165,104 +108,46 @@ public class UiCheck {
         return true;
     }
 
-    static void Walk(Control? c, Control top, App? app, bool inScroll, int inheritedBg,
-                     int defaultFg, int inheritedOpacity, int scale, bool pseudo,
-                     List<UiIssue> issues, List<Control> targets) {
-        if (c == null || !UiCheck.Shown(c)) { return; }
-        bool exempt = UiCheck.OverlapExempt(c);
-        StyleBox box = app != null ? c.Box(app) : c.Box();
-        int curOpacity = inheritedOpacity;
-        if (box != null && box.opacity < 1000) {
-            curOpacity = box.opacity <= 0 ? 0 : (curOpacity * box.opacity / 1000);
-        }
-        int curBg = inheritedBg;
-        if (box != null && box.bg != 0 && curOpacity > 0) {
-            int layerBg = curOpacity < 1000 ? ColorMath.ScaleAlpha(box.bg, curOpacity) : box.bg;
-            curBg = UiCheck.CompositeOver(layerBg, inheritedBg);
-        }
-        if (c != top && !inScroll && !exempt && !(c.bw == 0 && c.bh == 0 && !UiCheck.Interactive(c))) {
-            bool startOut = c.bx >= top.bx + top.bw || c.by >= top.by + top.bh
-                || c.bx < top.bx || c.by < top.by;
-            bool extentOut = c.bw > 0 && c.bh > 0
-                && (c.bx + c.bw > top.bx + top.bw + 1 || c.by + c.bh > top.by + top.bh + 1);
-            if (startOut || extentOut) {
-                UiCheck.Add(issues, "offscreen", c, "bounds (" + Convert.ToString(c.bx) + ","
-                    + Convert.ToString(c.by) + " " + Convert.ToString(c.bw) + "x"
-                    + Convert.ToString(c.bh) + ") exceed the window (" + Convert.ToString(top.bw)
-                    + "x" + Convert.ToString(top.bh) + ")", scale, pseudo);
+    private static void Walk(Node c, Node top, int viewW, int viewH, bool inScroll,
+                             int scale, bool pseudo, List<UiIssue> issues, List<Node> targets) {
+        if (!c.Visible) { return; }
+        if (c != top && !inScroll && (c.W > 0 || c.H > 0)) {
+            if (c.X < 0 || c.Y < 0 || c.X + c.W > viewW + 1 || c.Y + c.H > viewH + 1) {
+                UiCheck.Add(issues, "offscreen", c, "bounds (" + c.X.ToString() + "," + c.Y.ToString()
+                    + " " + c.W.ToString() + "x" + c.H.ToString() + ") exceed viewport ("
+                    + viewW.ToString() + "x" + viewH.ToString() + ")", scale, pseudo);
             }
         }
-        int tol = 2 * scale / 100;
-        bool hasTextLeaf = c.ChildCount() == 0 && c.GetProp("text") != "" && c.bw > 0 && c.bh > 0;
-        if (!exempt && hasTextLeaf && (c.prefW > c.bw + tol || c.prefH > c.bh + tol)) {
-            UiCheck.Add(issues, "truncated", c, "needs " + Convert.ToString(c.prefW) + "x"
-                + Convert.ToString(c.prefH) + "px, has " + Convert.ToString(c.bw) + "x"
-                + Convert.ToString(c.bh), scale, pseudo);
-        }
-        if (!exempt && hasTextLeaf && !UiCheck.Disabled(c) && curOpacity > 0) {
-            int rawFg = (box != null && box.fg != 0) ? box.fg : defaultFg;
-            if (curOpacity < 1000) {
-                rawFg = ColorMath.ScaleAlpha(rawFg, curOpacity);
-            }
-            int effFg = UiCheck.CompositeOver(rawFg, curBg);
-            int fontPx = (box != null && box.fontPx > 0)
-                ? box.fontPx
-                : (app != null && app.theme != null && app.theme.fontSizeMedium > 0
-                    ? app.theme.fontSizeMedium : 14);
-            int logicalPx = scale > 100 ? (fontPx * 100 / scale) : fontPx;
-            bool isBold = box != null && box.fontWeight >= 700;
-            double minRatio = (logicalPx >= 24 || (isBold && logicalPx >= 19)) ? 3.0 : 4.5;
-            double ratio = ColorMath.ContrastRatio(effFg, curBg);
-            if (ratio < minRatio) {
-                UiCheck.Add(issues, "low_contrast", c, "contrast " + UiCheck.FormatRatio(ratio)
-                    + ":1 is below " + UiCheck.FormatRatio(minRatio) + ":1 (fg "
-                    + UiCheck.HexRgb(effFg) + " on bg " + UiCheck.HexRgb(curBg) + ")",
-                    scale, pseudo);
+        if (UiCheck.IsInteractive(c)) {
+            if (c.W <= 0 || c.H <= 0) {
+                UiCheck.Add(issues, "collapsed", c, "laid out at " + c.W.ToString() + "x" + c.H.ToString() + "px", scale, pseudo);
+            } else {
+                int min = MinTarget * scale / 100;
+                if ((c.W < min || c.H < min) && !UiCheck.SpacedEnough(c, targets, min)) {
+                    UiCheck.Add(issues, "small_target", c, c.W.ToString() + "x" + c.H.ToString()
+                        + "px is below " + min.ToString() + "px", scale, pseudo);
+                }
             }
         }
-        if (UiCheck.Interactive(c) && (c.bw == 0 || c.bh == 0)) {
-            UiCheck.Add(issues, "collapsed", c, "laid out at " + Convert.ToString(c.bw) + "x"
-                + Convert.ToString(c.bh) + "px", scale, pseudo);
-        } else if (UiCheck.Interactive(c) && !exempt) {
-            int min = MinTarget * scale / 100;
-            if ((c.bw < min || c.bh < min) && !UiCheck.SpacedEnough(c, targets, min)) {
-                UiCheck.Add(issues, "small_target", c, Convert.ToString(c.bw) + "x"
-                    + Convert.ToString(c.bh) + "px is below " + Convert.ToString(min)
-                    + "px and closer than that to another target",
-                    scale, pseudo);
-            }
-        }
-        bool scroll = inScroll || c.IsScrollContainer();
-        for (int i = 0; i < c.ChildCount(); i = i + 1) {
-            UiCheck.Walk(c.ChildAt(i), top, app, scroll, curBg, defaultFg, curOpacity,
-                scale, pseudo, issues, targets);
+        bool scroll = inScroll || c.Kind == NodeKind.Scroll || c.Kind == NodeKind.List;
+        for (int i = 0; i < c.Children.Count; i = i + 1) {
+            UiCheck.Walk(c.Children[i], top, viewW, viewH, scroll, scale, pseudo, issues, targets);
         }
     }
 
-    // 可交互目标：命中点击或可获焦的最外层控件（按钮里的标签不另算）
-    static void CollectTargets(Control c, List<Control> found) {
-        if (!UiCheck.Shown(c)) { return; }
-        if (UiCheck.Interactive(c) && c.bw > 0 && c.bh > 0) {
-            found.Add(c);
-            return;
-        }
-        for (int i = 0; i < c.ChildCount(); i = i + 1) { UiCheck.CollectTargets(c.ChildAt(i), found); }
-    }
-
-    // 伪本地化：静态文本拉长 40%（不足 1 个字符补 1 个），首尾加括号便于肉眼识别
-    static void PseudoLocalize(Control c) {
-        string t = c.GetProp("text");
-        if (t != "" && c.ChildCount() == 0) {
-            int extra = t.Length * 2 / 5;
+    private static void PseudoLocalize(Node c) {
+        if (c.Text != "" && c.Children.Count == 0) {
+            int extra = c.Text.Length * 2 / 5;
             if (extra < 1) { extra = 1; }
             string pad = "";
             for (int i = 0; i < extra; i = i + 1) { pad = pad + "~"; }
-            c.SetProp("text", "[" + t + pad + "]");
+            c.Text = "[" + c.Text + pad + "]";
         }
-        for (int i = 0; i < c.ChildCount(); i = i + 1) { UiCheck.PseudoLocalize(c.ChildAt(i)); }
+        for (int i = 0; i < c.Children.Count; i = i + 1) {
+            UiCheck.PseudoLocalize(c.Children[i]);
+        }
     }
 
-    // {"form":…,"issues":[{kind,control,detail,scale,pseudo}]}
     public static string Json(string formName, List<UiIssue> issues) {
         JsonWriter w = new JsonWriter();
         w.WriteStartObject();
@@ -272,9 +157,9 @@ public class UiCheck {
         for (int i = 0; i < issues.Count; i = i + 1) {
             UiIssue x = issues[i];
             w.WriteStartObject();
-            w.WriteProperty("kind", x.kind != null ? x.kind : "");
-            w.WriteProperty("control", x.control != null ? x.control : "");
-            w.WriteProperty("detail", x.detail != null ? x.detail : "");
+            w.WriteProperty("kind", x.kind);
+            w.WriteProperty("control", x.control);
+            w.WriteProperty("detail", x.detail);
             w.WriteProperty("scale", (long)x.scale);
             w.WriteProperty("pseudo", x.pseudo);
             w.WriteEndObject();

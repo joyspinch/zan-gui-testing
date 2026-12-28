@@ -1,25 +1,20 @@
 using System;
-using System.IO;
-using Zan.Json;
-using System.Collections.Generic;
-using Zan.Gui;
-using Zan.Gui.Backend;
+
 namespace Zan.Gui.Testing;
 
-// t.Expect("Error").Hidden()：链式断言，失败抛 UiTestException
+// t.Expect("SaveBtn").Visible().Enabled()：链式断言，失败抛 UiTestException
 public class UiExpect {
-    UiTest t;
-    string name;
+    private UiTest t;
+    private string name;
 
     public UiExpect(UiTest t, string name) {
         this.t = t;
         this.name = name;
-        t.Get(name);   // 名字在这里就校验
+        t.Get(name);
     }
 
-    void Fail(string what, string actual) {
-        throw new UiTestException("UiTest: expected '" + this.name + "' " + what
-            + ", but " + actual);
+    private void Fail(string what, string actual) {
+        throw new UiTestException("UiTest: expected '" + this.name + "' " + what + ", but " + actual);
     }
 
     public UiExpect Text(string want) {
@@ -55,8 +50,7 @@ public class UiExpect {
     }
 
     public UiExpect Checked(bool want) {
-        string got = this.t.Get(this.name).GetProp("checked");
-        bool on = got == "1" || got == "true";
+        bool on = this.t.IsChecked(this.name);
         if (on != want) {
             this.Fail(want ? "checked" : "unchecked", "it is " + (on ? "checked" : "unchecked"));
         }
