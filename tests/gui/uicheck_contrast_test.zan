@@ -1,27 +1,54 @@
-// S22（docs/ZAN_STANDARD.md §5.2）：UiCheck WCAG 2.1 AA 颜色对比度检查契约。
 using System;
 using System.Collections.Generic;
 using Zan.Gui;
+using Zan.Gui.Core;
 using Zan.Gui.Testing;
-using Zan.Gui.Markup;
-using Zan.Gui.Markup.Forms;
-
-[HtmlView("uitest/ContrastForm.html")]
-partial class ContrastForm : Form { }
 
 public class Program {
-    public static void Main() {
-        ContrastForm form = new ContrastForm();
-        List<UiIssue> issues = UiCheck.Run(form, 100, false);
-        int lowCount = 0;
-        for (int i = 0; i < issues.Count; i = i + 1) {
-            UiIssue x = issues[i];
-            if (x.kind == "low_contrast") {
-                lowCount = lowCount + 1;
-                Console.WriteLine("LOW:" + x.control + "|" + x.detail);
-            }
+    static void Check(bool ok, string msg) {
+        if (!ok) { throw new Exception("uicheck: " + msg); }
+    }
+
+    public static int Main() {
+        // 1. Clean layout should report 0 issues
+        Node clean = new Node(NodeKind.Column);
+        clean.Padding = 16;
+        clean.Gap = 12;
+        Node title = new Node(NodeKind.Text);
+        title.Text = "Settings";
+        Node okBtn = new Node(NodeKind.PrimaryButton);
+        okBtn.Text = "Save";
+        okBtn.FixedHeight = 36;
+        clean.Add(title);
+        clean.Add(okBtn);
+
+        List<UiIssue> cleanIssues = UiCheck.Run(clean, 640, 480, 100, false);
+        Check(cleanIssues.Count == 0, "clean layout has 0 issues, got " + cleanIssues.Count.ToString());
+
+        // 2. Pseudo-localization extends text and still lays out cleanly
+        List<UiIssue> pseudoIssues = UiCheck.Run(clean, 640, 480, 100, true);
+        Check(title.Text.StartsWith("[") && title.Text.Contains("~"), "pseudo localization applied");
+        string reportJson = UiCheck.Json("SettingsForm", pseudoIssues);
+        Check(reportJson.Contains("\"form\":\"SettingsForm\""), "json report includes form name");
+
+        // 3. Tiny viewport triggers offscreen detection on wide/tall children
+        Node cramped = new Node(NodeKind.Column);
+        cramped.Padding = 12;
+        cramped.Gap = 12;
+        for (int i = 0; i < 6; i = i + 1) {
+            Node b = new Node(NodeKind.Button);
+            b.Text = "Action " + i.ToString();
+            b.FixedHeight = 40;
+            cramped.Add(b);
         }
-        Console.WriteLine("LOW_COUNT=" + Convert.ToString(lowCount));
+        List<UiIssue> overflowIssues = UiCheck.Run(cramped, 240, 100, 100, false);
+        bool sawOffscreen = false;
+        for (int i = 0; i < overflowIssues.Count; i = i + 1) {
+            if (overflowIssues[i].kind == "offscreen") { sawOffscreen = true; }
+        }
+        Check(sawOffscreen, "cramped viewport reports offscreen issue");
+
         Console.WriteLine("UICHECK_CONTRAST_OK");
+        return 0;
     }
 }

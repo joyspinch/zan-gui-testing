@@ -3,7 +3,6 @@ using System.IO;
 using Zan.Json;
 using System.Collections.Generic;
 using Zan.Gui;
-using Zan.Gui.Backend;
 namespace Zan.Gui.Testing;
 
 // S23 / S24（docs/ZAN_STANDARD.md §5）：脱窗 UI 测试。
