@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using Zan.Gui;
 using Zan.Gui.Core;
+using Zan.Gui.Widgets;
 using Zan.Json;
 
 namespace Zan.Gui.Testing;
@@ -43,7 +44,7 @@ public class UiTest {
     public FramePacket Render(Theme? theme = null) {
         Theme th = theme != null ? theme : new Theme();
         this.root.Layout(0, 0, this.width, this.height, this.scale);
-        return FramePacket.Build(this.root, this.width, this.height, this.scale, th, -1, 0);
+        return FrameBuilder.Build(this.root, this.width, this.height, this.scale, th, -1, 0);
     }
 
     private Node? FindNode(Node cur, string target) {
