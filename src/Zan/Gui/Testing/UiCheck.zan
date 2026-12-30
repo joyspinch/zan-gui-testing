@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Zan.Gui;
 using Zan.Gui.Core;
 using Zan.Json;
 

@@ -1,6 +1,3 @@
-using System;
-using System.Collections.Generic;
-using Zan.Gui;
 namespace Zan.Gui.Testing;
 public class UiProbe {
     public string name;
