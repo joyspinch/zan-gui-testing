@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Zan.Gui.Core;
+using Zan.Gui.Native;
 using Zan.Json;
 
 namespace Zan.Gui.Testing;
@@ -42,6 +43,7 @@ public class UiCheck {
     private static int Max(int a, int b) { return a > b ? a : b; }
 
     private static string NameOf(Node n) {
+        if (n.Id != "") { return n.Id; }
         if (n.Text != "") { return n.Text; }
         return "Node#" + ((int)n.Kind).ToString();
     }
@@ -115,6 +117,19 @@ public class UiCheck {
                 UiCheck.Add(issues, "offscreen", c, "bounds (" + c.X.ToString() + "," + c.Y.ToString()
                     + " " + c.W.ToString() + "x" + c.H.ToString() + ") exceed viewport ("
                     + viewW.ToString() + "x" + viewH.ToString() + ")", scale, pseudo);
+            }
+        }
+        int tol = 2 * scale / 100;
+        bool hasTextLeaf = c.Children.Count == 0 && c.Text != "" && c.W > 0 && c.H > 0;
+        if (hasTextLeaf) {
+            int fontPx = (c.Style != null && c.Style.FontSize > 0 ? c.Style.FontSize : 14) * scale / 100;
+            bool bold = c.Style != null && c.Style.Bold > 0;
+            int textW = PlatformHost.MeasureTextWidth(c.Text, fontPx, bold);
+            int textH = fontPx * 135 / 100;
+            if (textW > c.W + tol || textH > c.H + tol) {
+                UiCheck.Add(issues, "truncated", c, "needs " + textW.ToString() + "x"
+                    + textH.ToString() + "px, has " + c.W.ToString() + "x" + c.H.ToString(),
+                    scale, pseudo);
             }
         }
         if (UiCheck.IsInteractive(c)) {
