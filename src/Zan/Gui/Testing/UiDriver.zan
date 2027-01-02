@@ -9,30 +9,25 @@ namespace Zan.Gui.Testing;
 // 支持语义树 JSON 导出、探针断言、离屏排版/帧包验证与脚本命令批处理。
 public partial class UiDriver {
     public static string NodeTreeJson(Node root) {
-        JsonWriter w = new JsonWriter();
-        UiDriver.WriteNode(w, root);
-        return w.ToString();
+        return Json.Serialize<UiNodeTreeDto>(UiDriver.BuildNodeDto(root));
     }
 
-    private static void WriteNode(JsonWriter w, Node n) {
-        w.WriteStartObject();
-        w.WriteProperty("kind", (long)((int)n.Kind));
-        w.WriteProperty("text", n.Text);
-        w.WriteProperty("visible", n.Visible);
-        w.WriteProperty("disabled", n.Disabled);
-        w.WriteProperty("checked", n.Checked);
-        w.WriteProperty("value", (long)n.Value);
-        w.WriteProperty("x", (long)n.X);
-        w.WriteProperty("y", (long)n.Y);
-        w.WriteProperty("w", (long)n.W);
-        w.WriteProperty("h", (long)n.H);
-        w.WritePropertyName("children");
-        w.WriteStartArray();
+    private static UiNodeTreeDto BuildNodeDto(Node n) {
+        UiNodeTreeDto dto = new UiNodeTreeDto();
+        dto.Kind = (int)n.Kind;
+        dto.Text = n.Text != null ? n.Text : "";
+        dto.Visible = n.Visible;
+        dto.Disabled = n.Disabled;
+        dto.Checked = n.Checked;
+        dto.Value = n.Value;
+        dto.X = n.X;
+        dto.Y = n.Y;
+        dto.W = n.W;
+        dto.H = n.H;
         for (int i = 0; i < n.Children.Count; i = i + 1) {
-            UiDriver.WriteNode(w, n.Children[i]);
+            dto.Children.Add(UiDriver.BuildNodeDto(n.Children[i]));
         }
-        w.WriteEndArray();
-        w.WriteEndObject();
+        return dto;
     }
 
     public static void SetProbe(UiDriverSession s, string name, string val) {

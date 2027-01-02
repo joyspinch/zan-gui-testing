@@ -1,0 +1,13 @@
+using System.Collections.Generic;
+using Zan.Json;
+
+namespace Zan.Gui.Testing;
+
+// UI 布局不变量审计报告 JSON 传输实体。
+public sealed class UiCheckReportDto {
+    [JsonProperty("form")]
+    public string Form = "";
+
+    [JsonProperty("issues")]
+    public List<UiIssue> Issues = new List<UiIssue>();
+}

@@ -163,23 +163,11 @@ public class UiCheck {
     }
 
     public static string Json(string formName, List<UiIssue> issues) {
-        JsonWriter w = new JsonWriter();
-        w.WriteStartObject();
-        w.WriteProperty("form", formName != null ? formName : "");
-        w.WritePropertyName("issues");
-        w.WriteStartArray();
-        for (int i = 0; i < issues.Count; i = i + 1) {
-            UiIssue x = issues[i];
-            w.WriteStartObject();
-            w.WriteProperty("kind", x.kind);
-            w.WriteProperty("control", x.control);
-            w.WriteProperty("detail", x.detail);
-            w.WriteProperty("scale", (long)x.scale);
-            w.WriteProperty("pseudo", x.pseudo);
-            w.WriteEndObject();
+        UiCheckReportDto report = new UiCheckReportDto();
+        report.Form = formName != null ? formName : "";
+        if (issues != null) {
+            report.Issues = issues;
         }
-        w.WriteEndArray();
-        w.WriteEndObject();
-        return w.ToString();
+        return Zan.Json.Json.Serialize<UiCheckReportDto>(report);
     }
 }

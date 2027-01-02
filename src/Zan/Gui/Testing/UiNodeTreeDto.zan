@@ -1,0 +1,40 @@
+using System.Collections.Generic;
+using Zan.Json;
+
+namespace Zan.Gui.Testing;
+
+// UI 语义树节点快照 JSON 传输实体。
+public sealed class UiNodeTreeDto {
+    [JsonProperty("kind")]
+    public int Kind;
+
+    [JsonProperty("text")]
+    public string Text = "";
+
+    [JsonProperty("visible")]
+    public bool Visible;
+
+    [JsonProperty("disabled")]
+    public bool Disabled;
+
+    [JsonProperty("checked")]
+    public bool Checked;
+
+    [JsonProperty("value")]
+    public int Value;
+
+    [JsonProperty("x")]
+    public int X;
+
+    [JsonProperty("y")]
+    public int Y;
+
+    [JsonProperty("w")]
+    public int W;
+
+    [JsonProperty("h")]
+    public int H;
+
+    [JsonProperty("children")]
+    public List<UiNodeTreeDto> Children = new List<UiNodeTreeDto>();
+}
